@@ -3,8 +3,8 @@ Create a seperate network for ELK in docker so it can communicate with each othe
 ```
 sudo docker network create elasticstack
 ```
-**docker network**: interact with docker's network service
-**elasticstack**: network name (Changing it into something suitable with you)
+- **docker network**: interact with docker's network service
+- **elasticstack**: network name (Changing it into something suitable with you)
 
 # 2. Deploy Elasticsearch
 **Version**: 7.1.1
