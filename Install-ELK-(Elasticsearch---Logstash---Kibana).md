@@ -16,13 +16,13 @@ sudo docker run -d --name elasticsearch \
 -e "discovery.type=single-node" \
 docker.elastic.co/elasticsearch/elasticsearch:7.1.1
 ```
-**-d**: Run container in background
-**-name**: container name (You can use a memorable name assigning to container. It help other container in same network communicate through name)
-**--net**: network which created in step 1
-**-p <host:container>**:  map a host port to container port
-**-e**: set container environment (**Note: different container uses different environment**)
+- **-d**: Run container in background
+- **-name**: container name (You can use a memorable name assigning to container. It help other container in same network communicate through name)
+- **--net**: network which created in step 1
+- **-p <host:container>**:  map a host port to container port
+- **-e**: set container environment (**Note: different container uses different environment**)
 **"discovery.type=single-node"**: run elasticsearch Development Mode
-**docker.elastic.co/elasticsearch/elasticsearch:<version>**: image to run container
+- **docker.elastic.co/elasticsearch/elasticsearch:<version>**: image to run container
 
 # 3. Deploy Logstash
 **Version**: 7.1.1
