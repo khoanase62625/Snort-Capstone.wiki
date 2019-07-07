@@ -1,1 +1,2 @@
-Welcome to the Snort-Capstone wiki!
+Docker install: [LINK](https://github.com/khoanase62625/Snort-Capstone/wiki/Install-Docker)
+ELK install: [LINK](https://github.com/khoanase62625/Snort-Capstone/wiki/Install-ELK-(Elasticsearch---Logstash---Kibana))
