@@ -124,7 +124,7 @@ Create advanced watch
       "email": {
         "profile": "standard",
         "to": [
-          "evillove2304@gmail.com"
+          "<admin_email@gmail.com>"
         ],
         "subject": "Snort Alert",
         "body": {
@@ -168,7 +168,7 @@ sleep 5m
 STATUS=$(curl -s -X GET "localhost:9200/_watcher/watch/send-email-sms" | jq --raw-output '.status.actions.send-email.last_execution.successful')
 if [$STATUS != "true"]
 then
-PHONENUMBER="+84764535161"
+PHONENUMBER="<Admin_phone_number>"
 SMS=$1
 #Send sms
 adb shell am startservice --user 0 -n com.android.shellms/.sendSMS -e contact "$PHONENUMBER" -e msg $SMS
