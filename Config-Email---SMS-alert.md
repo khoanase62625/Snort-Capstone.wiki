@@ -1,37 +1,45 @@
 # 1. Config Email
-**Watcher**: Version:7.1
-## 1. Config smtp
-Remote to elasticsearch container
+**Mutt**: [1.12.1](ftp://ftp.mutt.org/pub/mutt/mutt-1.12.1.tar.gz)
+## 1. Install Mutt
+Reference: [Setup mutt with Gmail on CentOS and Ubuntu](https://www.linux.com/blog/setup-mutt-gmail-centos-and-ubuntu)
+**Install Mutt**
+CentOS
 ```
-sudo docker exec -it --user root elasticsearch /bin/bash
+sudo yum install mutt
 ```
-- **-i**: interact with container
-- **-t**: Allocate a pseudo-TTY
-- **--user**: remote container with root account
-- **/bin/bash**: call Bash shell
-Edit `elasticsearch.yml`
+Ubunut
 ```
-vi ./config/elasticsearch.yml
+sudo apt install mutt
 ```
-Add this lines:
+**Config Mutt**
+Creat Mutt component folder
 ```
-xpack.notification.email.account:
-    gmail_account:
-        profile: gmail
-        smtp:
-            auth: true
-            starttls.enable: true
-            host: smtp.gmail.com
-            port: 587
-            user: change_to_username@gmail.com
+mkdir -p ~/.mutt/cache/headers
+mkdir ~/.mutt/cache/bodies
+touch ~/.mutt/certificates
 ```
-Add password to keystore
+Create Mutt config file `muttrc`
 ```
-./bin/elasticsearch-keystore add xpack.notification.email.account.gmail_account.smtp.secure_password
+vim ~/.mutt/muttrc
 ```
-Exit Elasticsearch container
+Paste these config (**NOTE**: change **Bold** text)
 ```
-exit
+set ssl_starttls=yes
+set ssl_force_tls=yes
+set imap_user = '**<Snort-alert>**@gmail.com'
+set imap_pass = '**<Password>**'
+set from='**<Snort-alert>**@gmail.com'
+set realname='Snort Alert'
+set folder = imaps://imap.gmail.com/
+set spoolfile = imaps://imap.gmail.com/INBOX
+set postponed="imaps://imap.gmail.com/[Gmail]/Drafts"
+set header_cache = "~/.mutt/cache/headers"
+set message_cachedir = "~/.mutt/cache/bodies"
+set certificate_file = "~/.mutt/certificates"
+set smtp_url = 'smtp://**<Snort-alert>**@smtp.gmail.com:587/'
+set smtp_pass = '**<Password>**'
+set move = no
+set imap_keepalive = 900
 ```
 ## 2. Config Watcher 
 Open Kibana Management
@@ -47,7 +55,7 @@ Create advanced watch
 {
   "trigger": {
     "schedule": {
-      "interval": "5m"
+      "interval": "1m"
     }
   },
   "input": {
@@ -77,30 +85,9 @@ Create advanced watch
             "bucketAgg": {
               "terms": {
                 "field": "json.rule.keyword",
-                "size": 5
-              },
-              "aggs": {
-                "group_by_msg": {
-                  "terms": {
-                    "field": "json.msg.keyword",
-                    "size": 5
-                  },
-                  "aggs": {
-                    "group_by_proto": {
-                      "terms": {
-                        "field": "json.proto.keyword",
-                        "size": 5
-                      },
-                      "aggs": {
-                        "group_by_dst_addr": {
-                          "terms": {
-                            "field": "json.dst_addr.keyword",
-                            "size": 5
-                          }
-                        }
-                      }
-                    }
-                  }
+                "size": 5,
+                "order": {
+                  "_count": "desc"
                 }
               }
             }
@@ -119,28 +106,33 @@ Create advanced watch
     }
   },
   "actions": {
-    "send-email": {
-      "throttle_period_in_millis": 900000,
-      "email": {
-        "profile": "standard",
-        "to": [
-          "<admin_email@gmail.com>"
-        ],
-        "subject": "Snort Alert",
-        "body": {
-          "text": "{{#ctx.payload.aggregations.bucketAgg.buckets}}Rule: {{key}}, MSG: {{#group_by_msg.buckets}}{{key}}, PROTO: {{#group_by_proto.buckets}}{{key}}, DST_ADDR: {{#group_by_dst_addr.buckets}}{{key}}{{/group_by_dst_addr.buckets}}{{/group_by_proto.buckets}}{{/group_by_msg.buckets}}<br />{{/ctx.payload.aggregations.bucketAgg.buckets}}"
-        }
+    "send-email-sms": {
+      "throttle_period": "15m",
+      "webhook": {
+        "scheme": "http",
+        "host": "192.168.4.2",
+        "port": 8080,
+        "method": "post",
+        "path": "/send-email-sms",
+        "params": {},
+        "headers": {},
+        "auth": {
+          "basic": {
+            "username": "api",
+            "password": "::es_redacted::"
+          }
+        },
+        "body": "{\"rule\":[{{#ctx.payload.results}}\"{{key}}\",{{/ctx.payload.results}}],\"hits\":[{{#ctx.payload.results}}\"{{value}}\",{{/ctx.payload.results}}]}"
       }
-    },
-    "send-sms": {
-        "throttle_period": "15m",
-        "webhook": {
-            "method": "POST",
-            "host": "localhost",
-            "port": 8080,
-            "path": "/sendsms",
-            "body": "{{#ctx.payload.aggregations.bucketAgg.buckets}}Rule: {{key}}, MSG: {{#group_by_msg.buckets}}{{key}}, PROTO: {{#group_by_proto.buckets}}{{key}}, DST_ADDR: {{#group_by_dst_addr.buckets}}{{key}}{{/group_by_dst_addr.buckets}}{{/group_by_proto.buckets}}{{/group_by_msg.buckets}}<br />{{/ctx.payload.aggregations.bucketAgg.buckets}}"
-        }
+    }
+  },
+  "transform": {
+    "script": {
+      "source": "HashMap result = new HashMap(); ArrayList arr = ctx.payload.aggregations.bucketAgg.buckets; ArrayList filteredHits = new ArrayList(); for (int i = 0; i < arr.length; i++) { HashMap filteredHit = new HashMap(); filteredHit.key = arr[i].key; filteredHit.value = arr[i].doc_count; if (filteredHit.value > params.threshold) { filteredHits.add(filteredHit); } } result.results = filteredHits; return result;",
+      "lang": "painless",
+      "params": {
+        "threshold": 20
+      }
     }
   }
 }
@@ -153,28 +145,65 @@ Create advanced watch
 # 2. Config sms
 **Webhook Service**: [Webhookd](https://github.com/ncarlier/webhookd)
 **SMS Service**: [ShellMS](https://github.com/try2codesecure/ShellMS)
+**JQ**: [JQ](https://stedolan.github.io/jq/)
 **Android device**
-## 1. Create send sms script
+## 1. Install JQ and CURL
+**JQ**
+CentOS
+```
+wget -O jq https://github.com/stedolan/jq/releases/download/jq-1.6/jq-linux64
+chmod +x ./jq
+cp jq /usr/bin
+```
+Ubuntu
+```
+sudo apt install jq
+```
+**Curl**
+CentOS
+```
+sudo yum install curl
+```
+Ubuntu
+```
+sudo apt install curl
+```
+## 2. Create send email and sms script
 ```
 mkdir ~/scripts
-vim ~/scripts/sendsms
+vim ~/scripts/send-email-sms
 ```
 Paste this lines:
 ```
 #!/bin/bash
-### Format: Timestamp Rule Msg Proto Dst_addr Hits
-### Check Watcher status after 5 minutes
-sleep 5m
-STATUS=$(curl -s -X GET "localhost:9200/_watcher/watch/send-email-sms" | jq --raw-output '.status.actions.send-email.last_execution.successful')
-if [$STATUS != "true"]
+### Format: Rule MSG Proto Dst_addr Hits
+TIMESTAMP="$(date +%F\ %T)"
+EMAIL="$TIMESTAMP \n"
+SMS=""
+i=0
+for i in {0..4}
+do
+rule="$(echo $1 | sed 's/,]/]/g' | jq --raw-output --argjson i $i '.rule[$i]')"
+if [ $rule != "null" ]
 then
-PHONENUMBER="<Admin_phone_number>"
-SMS=$1
-#Send sms
-adb shell am startservice --user 0 -n com.android.shellms/.sendSMS -e contact "$PHONENUMBER" -e msg $SMS
+QUERY="{\"size\":1,\"query\":{\"match\":{\"json.rule\":\"$rule\"}}}"
+MSG="$(curl -s -XGET "http://localhost:9200/logstash-snort3j/_search" -H 'Content-Type: application/json' -d $QUERY | jq --raw-output '.hits.hits[]._source.jso$
+PROTO="$(curl -s -XGET "http://localhost:9200/logstash-snort3j/_search" -H 'Content-Type: application/json' -d $QUERY | jq --raw-output '.hits.hits[]._source.j$
+DST_ADDR="$(curl -s -XGET "http://localhost:9200/logstash-snort3j/_search" -H 'Content-Type: application/json' -d $QUERY | jq --raw-output '.hits.hits[]._sourc$
+HITS="$(echo $1 | sed 's/,]/]/g' | jq --raw-output --argjson i $i '.hits[$i]')"
+EMAIL="$EMAIL RULE :$rule, MSG: $MSG, PROTO $PROTO, DST_ADDR $DST_ADDR, HITS $HITS \n"
+SMS="${SMS} $rule,$MSG,$DST_ADDR|"
 fi
+i+=1
+done
+#send Email
+EMAIL_ADDR="**<ADMIN-Email>**"
+echo -e $EMAIL | mutt -s "Snort Alert" $EMAIL_ADDR >> /dev/null 2>&1
+#Send sms
+PHONENUMBER="**<ADMIN-Phone>**"
+adb shell am startservice --user 0 -n com.android.shellms/.sendSMS -e contact $PHONENUMBER -e msg "\"${SMS}\"" >> /dev/null 2>&1
 ```
-## 2. Install Webhookd
+## 3. Install Webhookd
 ```
 sudo curl -s https://raw.githubusercontent.com/ncarlier/webhookd/master/install.sh | bash
 ```
@@ -182,7 +211,7 @@ Run webhookd
 ```
 nohup webhookd --scripts ~/scripts & echo "webhookd has been stopped"
 ```
-## 3. Install adb shell 
+## 4. Install adb shell 
 ```
 sudo apt install android-tools-adb
 ```
@@ -191,7 +220,7 @@ Start adb server
 sudo adb start-server
 ```
 
-## 4. Install ShellMS
+## 5. Install ShellMS
 - Connect Android device to ELK server and enable USB debug
 - Download and install [ShellMS](https://f-droid.org/en/packages/com.android.shellms/)
 - Grant ShellMS permisson to use SMS service
