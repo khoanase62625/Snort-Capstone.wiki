@@ -1,3 +1,4 @@
 - Docker install: [LINK](https://github.com/khoanase62625/Snort-Capstone/wiki/Install-Docker)
 - ELK install: [LINK](https://github.com/khoanase62625/Snort-Capstone/wiki/Install-ELK-(Elasticsearch---Logstash---Kibana))
 - Config Email SMS alert: [LINK](https://github.com/khoanase62625/Snort-Capstone/wiki/Config-Email---SMS-alert)
+- Install Snort 3: [LINK](https://github.com/khoanase62625/Snort-Capstone/wiki/Install-Snort-3.0)
