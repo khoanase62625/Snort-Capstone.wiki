@@ -17,6 +17,7 @@ Create a directory that will hold the source code.
 ```
 mkdir sources && cd sources
 ```
+**Note: By default, when installing new packet from source start from this folder**
 ## Install Necessary Tools
 ```
 yum install -y vim git wget flex bison gcc gcc-c++ make
