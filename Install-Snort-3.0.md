@@ -7,12 +7,6 @@
 - New HTTP inspector.
 
 # 1. Preparation
-**Linux Kernel:** >= 3.14
-Check Linux Kernel
-```
-uname -msr
-```
-
 Ensure that the operating system and packages are up to date. A reboot maybe required depending on available
 updates.
 ```
